@@ -133,24 +133,40 @@ object Bitmaps {
         }
     }
 
-    private fun boxPass(px: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+    internal fun boxPass(px: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
         val lines = if (horizontal) h else w
         val len = if (horizontal) w else h
+        if (r == 0 || len <= 1 || lines == 0) return
+        val stride = if (horizontal) 1 else w
         val out = IntArray(len)
         val n = 2 * r + 1
         for (line in 0 until lines) {
+            val start = if (horizontal) line * w else line
+            // The first window repeats the left edge r + 1 times, including its centre.
+            val first = px[start]
+            var a = (first ushr 24) * (r + 1)
+            var rr = ((first ushr 16) and 0xFF) * (r + 1)
+            var g = ((first ushr 8) and 0xFF) * (r + 1)
+            var b = (first and 0xFF) * (r + 1)
+            for (k in 1..r) {
+                val c = px[start + k.coerceAtMost(len - 1) * stride]
+                a += c ushr 24
+                rr += (c ushr 16) and 0xFF
+                g += (c ushr 8) and 0xFF
+                b += c and 0xFF
+            }
+            // Slide along the original line and delay writes until every sample has been read.
             for (i in 0 until len) {
-                var a = 0; var rr = 0; var g = 0; var b = 0
-                for (k in -r..r) {
-                    val j = (i + k).coerceIn(0, len - 1)
-                    val c = if (horizontal) px[line * w + j] else px[j * w + line]
-                    a += c ushr 24; rr += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF
-                }
                 out[i] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+                if (i == len - 1) break
+                val leaving = px[start + (i - r).coerceAtLeast(0) * stride]
+                val entering = px[start + (i + r + 1).coerceAtMost(len - 1) * stride]
+                a += (entering ushr 24) - (leaving ushr 24)
+                rr += ((entering ushr 16) and 0xFF) - ((leaving ushr 16) and 0xFF)
+                g += ((entering ushr 8) and 0xFF) - ((leaving ushr 8) and 0xFF)
+                b += (entering and 0xFF) - (leaving and 0xFF)
             }
-            for (i in 0 until len) {
-                if (horizontal) px[line * w + i] = out[i] else px[i * w + line] = out[i]
-            }
+            for (i in 0 until len) px[start + i * stride] = out[i]
         }
     }
 
